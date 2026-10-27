@@ -406,8 +406,9 @@ nova. Em ordem de retorno:
   porta **8010**, que é a da CONF. O banco do hub diz `8110`. Confirmado
   em 13/10/2026 — o comentário dentro do próprio arquivo já marca o
   conflito com um ⚠.
-- Catálogo com URLs defasadas: `conf`, `ctrl`, `fiscal`, `icms` e `status`
-  apontam para `192.168.0.117`, mas esta máquina é a **192.168.0.149**.
+- **Subir `fiscal` (8030), `icms` (8040) e `status` (8110).** O endereço
+  delas no catálogo está certo desde 27/10/2026; o que falta é o serviço.
+  Medido: as três portas não escutam nada.
 - `secure=True` no cookie quando entrar o túnel Cloudflare
 - Teste do serviço do hub sobrevivendo a um reinício real da máquina
 - Mover o repositório para `C:` — **opcional**, não urgente (ver acima)
@@ -423,6 +424,27 @@ Fechadas em 07/10/2026:
   igual nas 8 tabelas e os 12.904 bytes da foto sobrevivendo ao `bytea`
 - ~~A rota que grava uso~~ — escrita em 08/10/2026 e testada no caminho
   ruim inteiro, **mas não ligada a nenhuma automação** (ver acima)
+
+Fechada em 27/10/2026:
+
+- ~~Catálogo apontando para `192.168.0.117`~~ — cinco automações (`conf`,
+  `ctrl`, `fiscal`, `icms`, `status`) apontavam para um IP que **não
+  responde em nada**. Trocado para `DESKTOP-JFN7ELS`, preservando esquema
+  e porta de cada uma. Medido antes e depois: **4 de 9 portas abriam,
+  agora 6 de 9**; `conf` e `ctrl` voltaram sem tocar no serviço, porque o
+  serviço sempre esteve no ar e era o endereço que estava errado.
+
+  **IP fixo no catálogo é o bug, não o `.117`.** Medido em três datas:
+  `.149` (13/10), `.141` (23/10), `.153` (27/10) — DHCP no Wi-Fi. O nome
+  acompanha sozinho; por isso `apiup` e `sheets`, que já usavam o nome,
+  nunca quebraram. O próprio `cloudflare/DEPLOY.md` já dizia isso antes
+  de o problema aparecer: "o IP local da máquina pode mudar à vontade que
+  nada quebra".
+
+  Fica anotado um efeito colateral: `DESKTOP-JFN7ELS` resolve para DOIS
+  endereços, o da rede e o `192.168.56.1` do adaptador do VirtualBox.
+  Não quebrou nada no teste, mas custa ~0,23s por requisição contra
+  0,02s pelo IP. Desabilitar aquele adaptador limparia isso.
 
 Fechadas em 09 e 13/10/2026 (fora deste repositório):
 

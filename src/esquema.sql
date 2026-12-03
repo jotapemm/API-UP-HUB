@@ -110,6 +110,12 @@ CREATE INDEX idx_sessoes_usuario ON sessoes (usuario_id);
 --  não abre.
 --  `ativa` é o soft delete: tirar do ar sem perder o histórico de
 --  chamados e de uso que aponta para ela.
+--
+--  `tipo` separa o que é automação de um setor do que é SERVIÇO para
+--  todos (o Questor Hub, primeiro deles). A barra lateral lista os
+--  serviços em "Outros serviços", fora dos setores. Entrou por ALTER em
+--  03/12/2026, por isso está no fim. É dado e não um slug escrito no
+--  código: o próximo serviço entra com um UPDATE, sem build.
 -- ---------------------------------------------------------------------
 CREATE TABLE automacoes (
     id              INTEGER     GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -121,7 +127,9 @@ CREATE TABLE automacoes (
     setor_id        INTEGER     NOT NULL REFERENCES setores (id),
     ativa           BOOLEAN     NOT NULL DEFAULT TRUE,
     ordem           SMALLINT    NOT NULL DEFAULT 0,
-    criado_em       TIMESTAMPTZ NOT NULL DEFAULT now()
+    criado_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    tipo            TEXT        NOT NULL DEFAULT 'automacao'
+                                CHECK (tipo IN ('automacao', 'servico'))
 );
 
 CREATE INDEX idx_automacoes_setor ON automacoes (setor_id);
@@ -308,3 +316,28 @@ CREATE TABLE mensagens (
 );
 
 CREATE INDEX mensagens_por_conversa ON mensagens (conversa_id, id);
+
+
+-- ---------------------------------------------------------------------
+--  contatos — a agenda de cada pessoa. Entrou em 03/12/2026.
+--
+--  Mão única, como salvar um número no celular: adicionar alguém NÃO
+--  manda pedido e não aparece na agenda do outro. Mesmo molde de
+--  `favoritos`: sem id próprio, a chave é a pergunta "esta pessoa salvou
+--  aquela", com `usuario_id` primeiro porque toda consulta começa por
+--  "os contatos DESTA pessoa".
+--
+--  O suporte NÃO mora aqui. Ele aparece para todo mundo porque a rota
+--  inclui quem tem `papel = 'suporte'` na hora de responder. Uma linha
+--  por pessoa seria uma linha que toda conta nova nasceria sem, e que
+--  alguém teria que lembrar de inserir.
+--
+--  O CHECK impede salvar a si mesmo; testado: INSERT (4, 4) é recusado.
+-- ---------------------------------------------------------------------
+CREATE TABLE contatos (
+    usuario_id  INTEGER     NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
+    contato_id  INTEGER     NOT NULL REFERENCES usuarios (id) ON DELETE CASCADE,
+    criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (usuario_id, contato_id),
+    CHECK (usuario_id <> contato_id)
+);

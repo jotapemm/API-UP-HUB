@@ -9,6 +9,23 @@ function sincronizarInerte() {
 
 sincronizarInerte()
 
+// A luz do botão nasce ONDE o ponteiro entrou. É o BotaoLuz.tsx do hub
+// em vanilla: o JS só grava a coordenada em --mx/--my, e quem cresce o
+// círculo é o CSS (.btn-luz no base.css, o mesmo das duas casas).
+// Lido no enter e no leave, nunca no move — no move o círculo
+// perseguiria o ponteiro em vez de crescer de onde a mão chegou.
+function marcarLuz(e) {
+    const b = e.currentTarget;
+    const r = b.getBoundingClientRect();
+    b.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    b.style.setProperty("--my", `${e.clientY - r.top}px`);
+}
+
+document.querySelectorAll(".btn-luz").forEach(b => {
+    b.addEventListener("mouseenter", marcarLuz);
+    b.addEventListener("mouseleave", marcarLuz);
+});
+
 function mensagemDoErro(corpo, padrao) {
     const d = corpo.detail;
     if (typeof d === "string") return d;

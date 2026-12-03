@@ -1125,67 +1125,7 @@
   margin-bottom: 22px;
 }
 
-/* ── BOTÃO COM A LUZ QUE SEGUE O PONTEIRO ───────────────────────────
-   O círculo nasce em (--mx, --my), que o componente escreve na entrada
-   do ponteiro, e cresce até cobrir o botão. É a mesma ideia da trama em
-   escala de gesto: luz surgindo sobre um campo escuro.
-
-   O custo é só de compositor — width/height num pseudo-elemento isolado,
-   sem reflow do conteúdo e sem re-render do React.                     */
-.btn-luz {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;      /* prende o z-index negativo do ::before aqui */
-}
-
-.btn-luz::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: var(--mx, 50%);
-  top: var(--my, 50%);
-
-  /* CÍRCULO de verdade. Animar largura e altura juntas dava uma elipse,
-     porque 260% da largura e 260% da altura são medidas diferentes num
-     botão que é mais largo que alto. Com aspect-ratio a altura segue a
-     largura, e só uma propriedade anima.                               */
-  width: 0;
-  aspect-ratio: 1;
-  border-radius: 50%;
-
-  background: var(--brand);
-  transform: translate(-50%, -50%);
-  transition: width .42s cubic-bezier(.22, .61, .36, 1);
-}
-
-/* Entrando por um canto, o círculo precisa do DOBRO da diagonal para
-   cobrir tudo. Num botão de 78x40 a diagonal é 88, então 240% da largura
-   (187px) sobra — e em botão largo sobra mais ainda.                   */
-.btn-luz:hover::before,
-.btn-luz:focus-visible::before {
-  width: 240%;
-}
-
-.btn-luz:disabled::before {
-  width: 0;
-}
-
-.btn-luz-txt {
-  position: relative;
-}
-
-/* o .btn-solid pintava o fundo inteiro no hover; agora quem pinta é o
-   círculo, e aqui fica só a borda acompanhando */
-.btn-luz:hover:not(:disabled) {
-  background: var(--text);
-  border-color: var(--brand);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn-luz::before {
-    transition: none;
-  }
-}
+/* O botão com luz (.btn-luz) mora no base.css: o login usa o mesmo. */
 
 /* ── CALENDÁRIO DE USO ──────────────────────────────────────────────
    Uma coluna por semana, sete linhas por dia da semana. O ano não começa
@@ -1626,8 +1566,15 @@
   min-height: 0;
   overflow-y: auto;
   padding: 14px 10px 24px;
-  background: var(--panel);
   border-right: 1px solid var(--line);
+
+  /* o mesmo vidro do topbar (e do cartão do login), para a barra e o
+     cabeçalho serem UMA moldura. Prefixado primeiro e padrão por último:
+     o minificador desduplica mantendo o último, e na ordem inversa o
+     padrão era descartado e o blur não aparecia.                       */
+  background: var(--vidro);
+  -webkit-backdrop-filter: blur(5px) saturate(130%);
+  backdrop-filter: blur(5px) saturate(130%);
 }
 
 .trilho ul {

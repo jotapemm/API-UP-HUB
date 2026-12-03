@@ -67,9 +67,39 @@ no fim; dados do JP são restaurados ao estado original. Sempre.
 ## O que é o projeto
 
 Hub interno da UP Recuperação Tributária: uma porta única para as
-automações fiscais da empresa (API UP, CONF, ICMS, FISCAL, STATUS, EVENTOS,
-BANCÁRIO, CTRL CRED), com login, busca, chamados e triagem.
+automações fiscais da empresa — hoje **onze** entradas no catálogo: API UP,
+CONF, CTRL CRED, SHEETS, ICMS, FISCAL, BANCÁRIO, PDF, STATUS, EVENTOS e
+QUESTOR HUB — com login, busca, chamados, triagem e chat.
+
+**O QUESTOR HUB é a única entrada de outra natureza.** As outras dez
+apontam para uma porta na máquina do JP (ou na Vercel). Ela aponta para
+`http://127.0.0.1:8790/` — o computador **de quem clica** — porque o
+Questor Hub roda instalado no PC de cada operador e escuta só em
+`127.0.0.1` de propósito (está no README dele). Então "sem resposta" nela
+não quer dizer serviço fora: quer dizer que aquela pessoa ainda não
+instalou.
+
+Instalado na máquina do JP em 03/12/2026, a partir de
+`Z:\QUESTOR HUB\instalador` — a pasta que a descrição do card manda os
+colegas usarem, e não o `dist` do repositório, para o `origem.txt` (e o
+botão "Atualizar agora") ficar igual ao deles. Medido antes e depois:
+porta 8790 fechada → `127.0.0.1:8790` **200**, e `DESKTOP-JFN7ELS:8790`
+continua **000**, como o README promete. O instalador põe atalho na pasta
+Inicializar do Windows: é a única peça do catálogo, fora o hub, que sobe
+sozinha.
+
+Para rodar o `instalar.bat` por script: `cmd.exe /c` com o **caminho
+completo** entre aspas. Com o nome relativo (`/c instalar.bat` e
+`-WorkingDirectory` na pasta) o cmd respondeu "não é reconhecido", embora
+`cd` provasse que ele acordava na pasta certa e não houvesse AutoRun —
+não sei explicar, só sei que o caminho completo funcionou na primeira.
+E `Start-Process -FilePath <bat>` direto é o que trava (ver as
+automações abaixo).
 Usuários: ~30 operadores de escritório (fiscal, DP, contabilidade).
+
+Automação só entra no catálogo se tiver **interface web**, porque o card do
+hub é um link. As que são biblioteca ou linha de comando ficam de fora de
+propósito (ver a varredura de 09/11/2026 no fim deste arquivo).
 
 ### Stack e lugares
 
@@ -80,15 +110,18 @@ Usuários: ~30 operadores de escritório (fiscal, DP, contabilidade).
 | login/cadastro | `src/web/static/entrar.html` — **vanilla, não migra** |
 | app shell | React + TS + Vite em `frontend/`, build em `src/web/static/app/` |
 | serviço | tarefa agendada chamando `iniciar-hub.ps1` (ver `INSTALAR-SERVICO.md`) |
-| esquema | `src/esquema.sql` — descreve as 8 tabelas, recria o banco do zero |
+| esquema | `src/esquema.sql` — descreve as 12 tabelas, recria o banco do zero |
 | backup | `backup-banco.ps1`, tarefa "UP API HUB - backup do banco", 12:30 e 18:00 |
 | porta | 8090 (dev do Vite: 5173, com proxy no `vite.config.ts`) |
 
 ### Tabelas
 
-Onze: `setores`, `usuarios`, `sessoes`, `automacoes`, `chamados`,
+Doze: `setores`, `usuarios`, `sessoes`, `automacoes`, `chamados`,
 `favoritos`, `uso`, `uso_eventos`, `conversas`, `participantes`,
-`mensagens`.
+`mensagens`, `contatos`.
+
+(Esta linha dizia "Onze" e a tabela de cima dizia "8" — as duas estavam
+velhas. Conferido em 03/12/2026 contra o banco: doze.)
 
 **O esquema está em `src/esquema.sql`**, com um comentário por tabela
 explicando por que cada uma é do jeito que é. Não é sistema de migração:
@@ -222,6 +255,58 @@ zera ao abrir a conversa; e **seis idas e vindas entre vistas mantiveram
 **Falta:** criar grupo pela tela (a rota aceita, a tela não oferece) — o
 "+ Criar grupo" da gaveta segue desabilitado.
 
+### Contatos, barra fixa e "Outros serviços" (03/12/2026)
+
+Pedido do JP: barra lateral fixa estilo GitHub, dois atalhos no
+cabeçalho, estados vazios com ícone, contatos com o suporte já salvo
+para todos. Decisões que não se leem no código:
+
+- **O suporte não mora na tabela `contatos`.** `GET /api/contatos`
+  devolve duas listas: `suporte` (calculada agora, por `papel =
+  'suporte'`) e `meus` (a agenda). Gravado, toda conta nova nasceria sem
+  a linha e alguém teria que lembrar de inserir. Medido: conta criada
+  na hora já vê o JP em "Suporte"
+- **A agenda é mão única**, como salvar número no celular: A adiciona B
+  e B não fica sabendo. Mesmo molde do `favoritos` (PUT idempotente,
+  DELETE idempotente, 422 para si mesmo, 404 para inexistente OU
+  desativado)
+- **`automacoes.tipo` ('automacao' | 'servico')** tira o Questor HUB do
+  setor TI e o põe em "Outros serviços". É dado: o próximo serviço entra
+  com um UPDATE. O que é código é o `INSTALADORES` no `App.tsx` — o
+  caminho do instalador, porque hoje só UM serviço tem instalador
+- **Serviço não abre direto, abre uma página do hub** com "Abrir"
+  (`127.0.0.1:8790`) e o caminho do instalador com botão de copiar.
+  **Não existe site de download de propósito:** o instalador grava em
+  `origem.txt` a pasta de onde rodou, e o "Atualizar agora" busca dali.
+  Rodado de um zip baixado, a atualização morreria em silêncio
+- **`linkDe(a)` no `App.tsx`** junta os atributos de link de automação.
+  São cinco lugares que listam automação (gaveta, barra fixa, busca,
+  recentes, cards do Perfil); com o desvio do serviço, cada um teria que
+  repetir o `if`
+- **A busca do cabeçalho é um botão**, não um segundo campo: leva à
+  caixa do Início (atalho `/`, como no GitHub). O `input` que morava ali
+  não tinha `value` nem `onChange` — dava para digitar e nada acontecia
+- **Não detectar se o Questor está instalado.** Uma requisição da página
+  do hub para `127.0.0.1` faz o Chrome recente pedir permissão de "rede
+  local" a cada colega
+- A barra fixa some abaixo de 1000px; lá o ☰ resolve. Os dois leem a
+  mesma lista. A gaveta continua escurecendo o fundo; a barra fixa não
+- **A barra fixa só existe no Início** (pedido do JP, mesmo dia). Nas
+  outras vistas ela nem é montada, e o palco usa a largura toda —
+  Perfil, Configurações e Conversas têm colunas próprias
+- **Barra fixa e gaveta têm a MESMA largura (320px)**, porque
+  `--trilho-w` é `var(--sidebar-w)`. O ☰ abre por cima da barra fixa e,
+  iguais, a gaveta a cobre exatamente. Eram 264 e 288
+
+Medido em 03/12/2026, com contas de teste (apagadas): a 1440×900 a
+barra tem 320px e o palco começa no 320; gaveta aberta termina no mesmo
+pixel 320 que a barra; nas outras seis vistas a barra não existe no DOM
+e o palco tem 1440; nenhuma vista faz o documento rolar; o escurecido fica em
+opacidade 0; duplo clique em "Adicionar" gravou UMA linha; duas
+mensagens mandadas por curl viraram o badge "2" no cabeçalho **sem
+recarregar**; a 375px o cabeçalho cabe em 375 (antes do conserto pedia
+418 e empurrava o avatar para fora).
+
 ---
 
 ## Armadilhas desta máquina (todas custaram tempo real)
@@ -274,10 +359,39 @@ Para esses casos o `tema.js` escreve um `data-tema` no `<html>`, e o CSS
 se pendura nele. Esse atributo é a única razão de o `tema.js` precisar de
 um listener de `matchMedia` — as cores não precisam.
 
+**Linha de grid é `auto`, e `auto` cresce com o conteúdo.** O `.app` tem
+`height: 100vh`, mas sem `grid-template-rows` a linha dele crescia até
+caber a coluna mais alta: o `.main` media 935px numa tela de 900, o
+documento ganhava rolagem, e focar um campo rolava a página levando o
+cabeçalho junto. O conserto é `grid-template-rows: minmax(0, 1fr)` no
+`.app` e no `.miolo` — "a altura que sobrar, nunca mais". Medido em
+03/12/2026: 935 → 900, e cada coluna passou a rolar por dentro. Só
+apareceu quando a barra fixa entrou; antes o palco tinha `min-height: 0`
+direto no `.main` e mascarava.
+
+**`http://DESKTOP-JFN7ELS` não é contexto seguro.** Só HTTPS e
+`localhost`/`127.0.0.1` são, e fora deles o navegador nem cria
+`navigator.clipboard` (entre outras APIs). Testar em `127.0.0.1` esconde
+isso. Copiar para a área de transferência tenta três coisas em ordem:
+API moderna → `execCommand('copy')` → texto selecionado + "aperte
+Ctrl+C". O painel de navegador do Claude NEGA a API moderna ("Write
+permission denied") mesmo em `127.0.0.1` — foi essa recusa que mostrou
+que o código pulava direto para a terceira.
+
+**No painel de navegador do Claude, a tecla `slash` chega VAZIA**
+(`e.key === ''`). Para testar o atalho `/`, mande o caractere `/`.
+Medido em 03/12/2026 com um ouvinte de teclado: parecia o atalho
+quebrado e era o teste.
+
 **O projeto mora num disco de rede** (`\\192.168.0.50\dados`, mapeado em
 `Z:`). Consequências medidas: build de 15s virou 2min, o hub leva ~2min
 para subir (imports pela rede), travas órfãs do git aparecem, e o disco
 já encheu uma vez e derrubou tudo.
+
+Em 03/12/2026 o `Z:` **sumiu no meio de uma sessão**: gravação com
+`EUNKNOWN` no `stat`, e a sessão recusou rodar qualquer comando por ter
+a pasta de trabalho no share. Voltou com 144 GB livres — não foi disco
+cheio. A causa não foi medida.
 
 Este arquivo dizia que **mover para `C:` era a pendência de maior
 retorno**. Estava errado, e a medição de 07/10/2026 é o motivo:
@@ -287,16 +401,35 @@ banco:  C:/Program Files/PostgreSQL/17/data   (8,5 MB)
 código: github.com/jotapemm/API-UP-HUB        (em dia)
 ```
 
-O banco **nunca esteve no disco de rede** e o código já tem GitHub. No
-`Z:` não mora nada insubstituível — é cópia de trabalho do que existe em
-dois outros lugares. Mover compra velocidade de build e sossego com o
-git; não compra sobrevivência. E tem custo real que a recomendação
-ignorava: as pastas do projeto são visíveis aos colegas de onde estão, e
-tirar de lá transforma o hub em responsabilidade de uma pessoa só.
+O banco **nunca esteve no disco de rede** e o código **do hub** já tem
+GitHub. Para o hub, mover compra velocidade de build e sossego com o git;
+não compra sobrevivência. E tem custo real que a recomendação ignorava: as
+pastas do projeto são visíveis aos colegas de onde estão, e tirar de lá
+transforma o hub em responsabilidade de uma pessoa só.
 
 Fica como **opcional**, decisão do JP, para quando o build incomodar.
 O que a medição revelou de verdade era outra coisa: 8,5 MB de dados
 insubstituíveis sem nenhuma cópia. Daí o `backup-banco.ps1`.
+
+**Correção de 09/11/2026, e o erro é meu.** A frase que ficou aqui dizia
+"no `Z:` não mora nada insubstituível". Eu medi o **hub** e generalizei
+para o share inteiro. Varrendo os treze repositórios contra as pastas com
+código, três projetos não têm repositório nenhum:
+
+```
+API PDF                  (porta 8800, entrada do catálogo desde 09/11)
+API STATUS/API-STATUS    (porta 8110, entrada do catálogo)
+API DE NF/UP-CONSULTANF  (CLI, fora do catálogo)
+```
+
+Mais o **QUESTOR HUB**, que tem `.git` inicializado, **zero commits** e
+nenhum remote.
+
+Duas dessas são entradas do catálogo — o hub depende de código que existe
+num lugar só, num disco que já encheu e derrubou tudo uma vez. O
+`backup-banco.ps1` não cobre: ele copia o banco, não código. Para essas,
+mover para `C:` deixa de ser otimização de build e passa a importar; mas
+o conserto de verdade é repositório, não lugar.
 
 **Rota nova exige reiniciar o servidor.** O uvicorn lê o Python na subida.
 Sintoma característico: **405 Method Not Allowed** (não 404), porque o
@@ -393,26 +526,167 @@ nova. Em ordem de retorno:
   que hoje não tem sessão e por isso não reporta. Tem que ser **o mesmo
   valor nas três**, ele substitui o `session_secret.key` de cada uma, e
   todo mundo desloga de novo.
+- **Três projetos sem repositório** (medido em 09/11/2026): `API PDF`,
+  `API STATUS/API-STATUS` e `API DE NF/UP-CONSULTANF`, mais o
+  `QUESTOR HUB` com zero commits. **Duas são entradas do catálogo.** Não
+  existe para onde commitar uma correção nelas, e o backup não cobre
+  código. É a pendência mais barata de resolver da lista: `git init` +
+  repo no GitHub, como as outras nove já têm.
 - **Tela de suporte** — uso por setor / por automação. O JP pediu
   explicitamente ("qual setor está menos capacitado"), e não existe. A
   tabela `uso` já tem o índice `(automacao_id, dia)` para essa pergunta.
   É a maior feature ainda não construída do hub.
-- **As automações não são serviço.** Medido em 13/10/2026: CONF (8010) e
-  CTRL CRED (8100) estavam FORA DO AR, sem reinício da máquina (194h de
-  uptime) — as janelas de console delas somem e nada as levanta. Só o hub
-  tem tarefa agendada com gatilho de boot. Dar às três o mesmo tratamento
-  do `iniciar-hub.ps1` resolveria.
+- **As automações não são serviço — a pendência que mais reaparece.** As
+  locais sobem por `.bat` em janela de console; nenhuma é tarefa agendada.
+  Fecha a janela, cai. Reinicia a máquina, não volta. Só o hub tem gatilho
+  de boot.
+
+  O histórico medido, que é o argumento:
+
+  | data | achadas fora do ar |
+  |---|---|
+  | 13/10/2026 | CONF, CTRL CRED (com 194h de uptime — não foi reinício) |
+  | 23/10/2026 | fiscal, icms, status |
+  | 27/10/2026 | fiscal, icms, status |
+  | 09/11/2026 | fiscal, icms, status, **sheets** |
+  | 18/11/2026 | fiscal, icms, status, sheets, **pdf** — e **o próprio hub** |
+  | 03/12/2026 | fiscal, icms, status, pdf (o hub **voltou sozinho** no boot de 24/11) |
+
+  Treze dias depois de eu subir as três em 27/10, as três estavam caídas
+  de novo. Nove dias depois de subir as cinco em 09/11, as cinco estavam
+  caídas de novo — desta vez com causa conhecida: o reinício de 14/11.
+  Subir à mão não é conserto, é pausa.
+
+  **E em 18/11 a lista passou a incluir o hub.** A tarefa agendada com
+  gatilho de boot, que era o argumento ("só o hub tem"), falhou no
+  primeiro reinício real — por um motivo que atinge igualmente qualquer
+  tarefa que aponte para um script no share (ver a pendência do hub mais
+  abaixo). Então copiar o desenho atual do hub para as outras nove
+  copiaria o defeito junto: o lançador tem que estar em `C:`.
+
+  Duas coisas aprendidas em 09/11/2026 ao subir as cinco:
+
+  **Lentidão não é defeito.** Pelo disco de rede a `status` levou **199s**
+  para abrir a porta, e a `pdf` 71s. Antes de concluir que uma automação
+  está quebrada, espere 4 minutos: `Test-NetConnection` em laço até abrir,
+  com `HasExited` no processo como saída para o caso de morte real.
+
+  **`Start-Process -FilePath <bat>` pode ser cancelado pelo Windows** ("A
+  operação foi cancelada pelo usuário", sem usuário nenhum envolvido).
+  Aconteceu só com o `iniciar.bat` da STATUS, estando os outros quatro no
+  mesmo share. Contornado chamando o `venv\Scripts\python.exe main.py`
+  direto, com `-RedirectStandardError` — e foi o stderr redirecionado que
+  provou que o uvicorn subia limpo.
 - `config.js` da raiz (site da Vercel): `API_STATUS_URL` aponta para a
   porta **8010**, que é a da CONF. O banco do hub diz `8110`. Confirmado
   em 13/10/2026 — o comentário dentro do próprio arquivo já marca o
   conflito com um ⚠.
-- **Subir `fiscal` (8030), `icms` (8040) e `status` (8110).** O endereço
-  delas no catálogo está certo desde 27/10/2026; o que falta é o serviço.
-  Medido: as três portas não escutam nada.
+- **O hub não sobrevive a um reinício da máquina — medido em 18/11/2026,
+  e a causa está provada.** O gatilho de boot funciona; quem falha é a
+  leitura do script.
+
+  A máquina reiniciou em 14/11 08:42. A tarefa disparou em 08:44:12 (o
+  `Delay` é `PT1M`, bateu certinho) e terminou com `-196608`. O
+  `historico.log` **não ganhou uma linha sequer** daquele dia — nem a
+  primeira, que é a `Anotar "subindo"`.
+
+  Qual falha dá qual código, medido em 18/11 rodando `powershell.exe
+  -File` contra cada caso:
+
+  | situação | exit code |
+  |---|---|
+  | UNC inacessível (arquivo não existe) | **-196608** |
+  | host de rede inexistente | **-196608** |
+  | script legível que estoura por dentro | `1` |
+  | **a tarefa no boot de 14/11** | **-196608** |
+
+  `-196608` é o PowerShell dizendo que **não conseguiu ler o arquivo**.
+  Um minuto depois do boot, `\\192.168.0.50\dados` ainda não respondia.
+
+  **Nenhum conserto dentro do `iniciar-hub.ps1` resolve isso**, e essa é
+  a parte que engana: o supervisor é bom (escada de espera, janela de 10
+  min, log por subida) e não chegou a rodar. O script mora no share que
+  falta. O conserto tem que estar **fora** dele — um lançador em `C:`
+  que espera o share aparecer e só então chama o script do `Z:`.
+
+  É intermitente, o que explica por que passou despercebido: o boot de
+  13/11 02:05 subiu normal e o hub ficou de pé até o reinício seguinte.
+  E de novo em 24/11: boot 08:01:09, tarefa 08:02:23, resultado `0x41301`
+  (rodando) — desta vez o share respondeu a tempo. Dois de três boots
+  medidos deram certo; o lançador continua necessário pelo terceiro.
+
+  **Estado em 03/12/2026:** `C:\UP-HUB` existe e está vazia — o
+  `lancar-hub.ps1` foi entregue em 18/11 para o JP digitar e ainda não
+  foi. A tarefa segue apontando direto para o script do share.
+
+  **`Start-Process -FilePath <bat>` pode travar, não só ser cancelado.**
+  Em 03/12 o da `fiscal` ficou parado sem retornar (aviso de segurança do
+  Windows esperando clique, provavelmente — é o mesmo arquivo de rede).
+  E parar o PowerShell travado **derrubou junto a `pdf`**, que tinha sido
+  lançada por ele: o filho morre com a árvore. O caminho que nunca falhou
+  é chamar `venv\Scripts\python.exe main.py` direto, com `-WindowStyle
+  Hidden` e stderr redirecionado.
 - `secure=True` no cookie quando entrar o túnel Cloudflare
-- Teste do serviço do hub sobrevivendo a um reinício real da máquina
 - Mover o repositório para `C:` — **opcional**, não urgente (ver acima)
-- Chat e grupos — parado por decisão do JP, espera conversa com a equipe
+- **Criar grupo pela tela do chat** — a rota `POST /api/conversas` já
+  aceita `nome` + `membros`, a tela só oferece conversa direta, e o
+  "+ Criar grupo" da gaveta segue desabilitado de propósito
+- **Setor vazio na gaveta** — decisão do JP. A gaveta (☰) lista todo
+  setor e mostra "Em breve" nos vazios; a barra fixa esconde os vazios.
+  Com o Questor indo para "Outros serviços" (03/12/2026), o TI ficou
+  vazio e passou a aparecer como "Em breve" na gaveta, junto com
+  Contabilidade e Financeiro
+- Desabilitar o adaptador do VirtualBox (`DESKTOP-JFN7ELS` resolve para
+  dois endereços; ~0,23s contra 0,02s por requisição)
+
+Fechada em 09/11/2026:
+
+- ~~A API PDF não estava no catálogo~~ — entrou como décima entrada
+  (`pdf`, Fiscal, `ordem 4`, `http://DESKTOP-JFN7ELS:8800`). **As dez
+  entradas abrem**, e esta é a primeira vez que o catálogo inteiro
+  responde sem um único 000.
+
+  **Varredura das 27 pastas do share contra as 9 entradas do catálogo.**
+  Doze candidatas, e só UMA entrou. O critério foi `src/web` + porta +
+  `uvicorn.run|FastAPI(|Flask(`:
+
+  | pasta | o que é | entrou? |
+  |---|---|---|
+  | **API PDF** | FastAPI, porta 8800, `static/index.html` | **sim** |
+  | QUESTOR HUB | o próprio README diz "Versão 0.1.1, esqueleto", e roda na máquina de cada usuário | não |
+  | QUESTOR CORE | biblioteca ("cada automação instala o motor") | não |
+  | API AVISOS | e-CAC + playwright, **zero** ocorrências de uvicorn/FastAPI/Flask | não |
+  | API-ECD-CALC, UP-CONSULTANF | linha de comando, sem servidor | não |
+  | API-BANK-ENTRY | já era o `bancario` (Vercel) | já estava |
+  | CONFERENCIA-CONTAS, ECD-CONTAS, ICMS-ST, IRPJ-CSLL, PLANILHA IMPORTAÇÃO DP | **0 arquivos `.py`** — pastas de dados | não |
+
+  **Automação sem interface web não vira entrada de catálogo**, porque o
+  card é um link e CLI não tem link. Adicionar as outras onze seria
+  prometer onze portas que não abrem. Para elas o caminho é outro — um
+  botão que dispara, como o "Processar Agora" das que têm tela.
+
+  Três coisas achadas no caminho:
+
+  **O typo no nome da máquina é indistinguível de serviço fora.** O
+  `INSERT` entrou com `DESKTOP-J7N7ELS` (o `F` virou `7`). Medido nos
+  dois: `J7N7ELS` → **000** depois de 2,7s de espera seca; `JFN7ELS` →
+  **200** em 0,33s. Mesma família do `https://` da `fiscal` em 27/10 — o
+  card fica igual aos dois casos, e só a medição separa.
+
+  **A API PDF escutava em `127.0.0.1`.** Com o endereço de volta nenhum
+  colega alcança: o card abriria para quem está na máquina e para mais
+  ninguém. Trocado para `0.0.0.0`, igual às outras. Medido depois:
+  `DESKTOP-JFN7ELS:8800` → 200.
+
+  **O `iniciar.bat` dela abria `localhost:8765` e o `app.py` dizia
+  `PORTA = 8800`.** O lançador e o código discordavam, então o navegador
+  abria numa porta vazia. Corrigido para 8800 nos dois.
+
+  O caminho ruim dela já estava inteiro tratado, apesar de "feita às
+  pressas": `.txt` → 400 com mensagem, PDF corrompido → 422 com o motivo
+  do pypdf, sem arquivo → 422, `formato=exe` barrado pelo `pattern` do
+  `Query`. Nenhum 500. O caminho BOM (extração real) não foi medido: não
+  há PDF de exemplo na pasta, só o CSV já importado.
 
 Fechadas em 07/10/2026:
 
@@ -424,6 +698,29 @@ Fechadas em 07/10/2026:
   igual nas 8 tabelas e os 12.904 bytes da foto sobrevivendo ao `bytea`
 - ~~A rota que grava uso~~ — escrita em 08/10/2026 e testada no caminho
   ruim inteiro, **mas não ligada a nenhuma automação** (ver acima)
+
+Fechadas em 27/10/2026:
+
+- ~~`fiscal`, `icms` e `status` fora do ar~~ — subidas pelos `iniciar.bat`
+  de cada uma. **As nove entradas do catálogo abrem**, contra 4 de 9 no
+  começo do dia.
+
+  Duas armadilhas achadas no caminho, as duas valem para as outras
+  automações:
+
+  **O `iniciar.bat` trata "a pasta venv existe" como "as dependências
+  estão instaladas".** A `fiscal` tinha venv sem `fastapi`, e o bat nunca
+  ia consertar sozinho, porque o `if not exist venv` dava falso. Sintoma:
+  `ModuleNotFoundError` dentro do `uvicorn.run`, e a porta nunca abre.
+  Conserto: `venv\Scripts\python -m pip install -r requirements.txt` na
+  mão, no venv que já existe.
+
+  **Esquema errado no catálogo é indistinguível de serviço fora.** A
+  `fiscal` estava como `https://` e serve `http://` — não tem pasta
+  `ssl`. Mesmo com o serviço no ar, o link dava "sem resposta". Medido
+  nos dois esquemas na mesma porta: `https` → 000, `http` → 200.
+  Corrigido para `http`. As únicas que de fato servem HTTPS são a
+  `apiup` (tem `ssl/cert.pem`) e as duas da Vercel.
 
 Fechada em 27/10/2026:
 

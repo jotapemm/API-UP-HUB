@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import BotaoLuz from './BotaoLuz'
+import Icone from './Icone'
+import Vazio from './Vazio'
 import type { Conversa, Evento, Mensagem, Pessoa } from './useChat'
 
 const quando = (iso: string) =>
@@ -16,6 +18,10 @@ const inicial = (nome: string) => (nome.trim()[0] ?? '?').toUpperCase()
 const rotulo = (c: Conversa) =>
   c.tipo === 'grupo' ? (c.nome ?? 'Grupo') : (c.outro?.apelido || c.outro?.nome || 'Conversa')
 
+const chamar = (p: Pessoa) => p.apelido || p.nome
+
+const porNome = (a: Pessoa, b: Pessoa) => a.nome.localeCompare(b.nome, 'pt-BR')
+
 function Retrato({ de, tamanho }: { de: Pessoa | null; tamanho: 'p' | 'g' }) {
   const classe = tamanho === 'p' ? 'conv-foto' : 'conv-foto grande'
   if (!de) return <span className={classe}>#</span>
@@ -28,6 +34,13 @@ function Retrato({ de, tamanho }: { de: Pessoa | null; tamanho: 'p' | 'g' }) {
     />
   )
 }
+
+/* As duas listas do GET /api/contatos. `suporte` não sai da agenda: o
+   servidor calcula pelo papel, e por isso toda conta nova já nasce com
+   o suporte aqui sem ninguém ter salvado nada.                        */
+type Contatos = { suporte: Pessoa[]; meus: Pessoa[] }
+
+type Aba = 'conversas' | 'contatos'
 
 type Props = {
   euId: number
@@ -48,7 +61,17 @@ export default function Conversas({
   const [enviando, setEnviando] = useState(false)
   const [erroEnvio, setErroEnvio] = useState('')
 
-  const [procurando, setProcurando] = useState(false)
+  /* Quem ainda não tem conversa nenhuma cai direto nos contatos: é lá que
+     está o suporte, por onde quase todo mundo começa.                   */
+  const [aba, setAba] = useState<Aba>(() => (conversas?.length === 0 ? 'contatos' : 'conversas'))
+  const [contatos, setContatos] = useState<Contatos | null>(null)
+  const [erroContatos, setErroContatos] = useState(false)
+  const [avisoContatos, setAvisoContatos] = useState('')
+  /* O id que está indo ou voltando do servidor. Segura o duplo clique:
+     enquanto ele não responde, o mesmo botão não dispara de novo.      */
+  const [mexendo, setMexendo] = useState<number | null>(null)
+
+  const [adicionando, setAdicionando] = useState(false)
   const [busca, setBusca] = useState('')
   const [pessoas, setPessoas] = useState<Pessoa[] | null>(null)
 
@@ -99,9 +122,19 @@ export default function Conversas({
   /* rola para o fim quando a lista cresce */
   useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }) }, [mensagens])
 
-  /* ── buscar pessoas ──────────────────────────────────────────── */
+  /* ── a agenda ────────────────────────────────────────────────── */
   useEffect(() => {
-    if (!procurando) return
+    let vivo = true
+    fetch('/api/contatos')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: Contatos) => { if (vivo) setContatos(d) })
+      .catch(() => { if (vivo) setErroContatos(true) })
+    return () => { vivo = false }
+  }, [])
+
+  /* ── buscar pessoas para adicionar ───────────────────────────── */
+  useEffect(() => {
+    if (!adicionando) return
     let vivo = true
     const t = setTimeout(() => {
       fetch(`/api/pessoas?busca=${encodeURIComponent(busca)}`)
@@ -110,8 +143,17 @@ export default function Conversas({
         .catch(() => { if (vivo) setPessoas([]) })
     }, 250)   // espera a digitação parar antes de perguntar ao servidor
     return () => { vivo = false; clearTimeout(t) }
-  }, [procurando, busca])
+  }, [adicionando, busca])
 
+  /* Quem já aparece em alguma das duas listas. Na busca, essas pessoas
+     ganham "Na agenda" no lugar do botão de adicionar.                */
+  const naAgenda = new Set(
+    [...(contatos?.suporte ?? []), ...(contatos?.meus ?? [])].map((p) => p.id),
+  )
+
+  /* Abrir com quem já tem conversa devolve a MESMA conversa: o servidor
+     trava o par antes de criar (pg_advisory_xact_lock), então clicar no
+     contato é sempre seguro.                                          */
   const abrirCom = useCallback(async (pessoaId: number) => {
     try {
       const r = await fetch('/api/conversas', {
@@ -121,12 +163,41 @@ export default function Conversas({
       })
       if (!r.ok) return
       const d = await r.json()
-      setProcurando(false)
-      setBusca('')
       recarregar()
       setAbertaId(d.id)
+      setAba('conversas')
     } catch { /* a lista continua como está */ }
   }, [recarregar])
+
+  const adicionar = async (p: Pessoa) => {
+    if (mexendo !== null) return
+    setMexendo(p.id)
+    setAvisoContatos('')
+    try {
+      const r = await fetch(`/api/contatos/${p.id}`, { method: 'PUT' })
+      if (!r.ok) throw new Error('put')
+      setContatos((c) => c && { ...c, meus: [...c.meus.filter((x) => x.id !== p.id), p].sort(porNome) })
+    } catch {
+      setAvisoContatos(`Não deu para adicionar ${chamar(p)}. Tente de novo.`)
+    } finally {
+      setMexendo(null)
+    }
+  }
+
+  const remover = async (p: Pessoa) => {
+    if (mexendo !== null) return
+    setMexendo(p.id)
+    setAvisoContatos('')
+    try {
+      const r = await fetch(`/api/contatos/${p.id}`, { method: 'DELETE' })
+      if (!r.ok) throw new Error('delete')
+      setContatos((c) => c && { ...c, meus: c.meus.filter((x) => x.id !== p.id) })
+    } catch {
+      setAvisoContatos(`Não deu para remover ${chamar(p)}. Tente de novo.`)
+    } finally {
+      setMexendo(null)
+    }
+  }
 
   const enviar = useCallback(async () => {
     const corpo = texto.trim()
@@ -167,70 +238,176 @@ export default function Conversas({
       <div className="conv-corpo">
         {/* ── coluna da esquerda ───────────────────────────────── */}
         <aside className="conv-lista">
-          <BotaoLuz
-            className="conv-nova"
-            onClick={() => { setProcurando((v) => !v); setPessoas(null) }}
-          >
-            {procurando ? 'Cancelar' : 'Nova conversa'}
-          </BotaoLuz>
-
-          {procurando && (
-            <div className="conv-busca">
-              <input
-                autoFocus
-                placeholder="Buscar pelo nome"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
-              {pessoas === null && <p className="conv-vazio">Carregando…</p>}
-              {pessoas?.length === 0 && <p className="conv-vazio">Ninguém com esse nome.</p>}
-              {pessoas?.map((p) => (
-                <button
-                  type="button"
-                  className="conv-item"
-                  key={p.id}
-                  onClick={() => abrirCom(p.id)}
-                >
-                  <Retrato de={p} tamanho="p" />
-                  <span className="conv-nome">{p.apelido || p.nome}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {!procurando && conversas === null && !erro && (
-            <p className="conv-vazio">Carregando…</p>
-          )}
-
-          {!procurando && conversas?.length === 0 && (
-            <p className="conv-vazio">
-              Você ainda não tem conversa nenhuma. Comece por <b>Nova conversa</b>.
-            </p>
-          )}
-
-          {!procurando && conversas?.map((c) => (
+          {/* aria-pressed, não role="tab": são dois botões de alternar, e
+              assim o Tab passa pelos dois sem precisar programar as setas */}
+          <div className="conv-abas" role="group" aria-label="Mostrar">
             <button
               type="button"
-              key={c.id}
-              className={c.id === abertaId ? 'conv-item aberta' : 'conv-item'}
-              onClick={() => setAbertaId(c.id)}
-            >
-              <Retrato de={c.outro} tamanho="p" />
-              <span className="conv-meio">
-                <span className="conv-nome">{rotulo(c)}</span>
-                <span className="conv-previa">
-                  {c.ultima ? c.ultima.corpo : 'Sem mensagens ainda'}
-                </span>
-              </span>
-              {c.nao_lidas > 0 && <span className="conv-badge">{c.nao_lidas}</span>}
-            </button>
-          ))}
+              className="conv-aba"
+              aria-pressed={aba === 'conversas'}
+              onClick={() => setAba('conversas')}
+            >Conversas</button>
+            <button
+              type="button"
+              className="conv-aba"
+              aria-pressed={aba === 'contatos'}
+              onClick={() => setAba('contatos')}
+            >Contatos</button>
+          </div>
+
+          {aba === 'conversas' ? (
+            <>
+              {conversas === null && !erro && <p className="conv-vazio">Carregando…</p>}
+
+              {conversas?.length === 0 && (
+                <Vazio
+                  compacto
+                  icone="conversas"
+                  titulo="Nenhuma conversa ainda"
+                  acao={
+                    <button type="button" className="btn" onClick={() => setAba('contatos')}>
+                      Ver contatos
+                    </button>
+                  }
+                >
+                  Escolha alguém nos contatos para começar.
+                </Vazio>
+              )}
+
+              {conversas?.map((c) => (
+                <button
+                  type="button"
+                  key={c.id}
+                  className={c.id === abertaId ? 'conv-item aberta' : 'conv-item'}
+                  onClick={() => setAbertaId(c.id)}
+                >
+                  <Retrato de={c.outro} tamanho="p" />
+                  <span className="conv-meio">
+                    <span className="conv-nome">{rotulo(c)}</span>
+                    <span className="conv-previa">
+                      {c.ultima ? c.ultima.corpo : 'Sem mensagens ainda'}
+                    </span>
+                  </span>
+                  {c.nao_lidas > 0 && <span className="conv-badge">{c.nao_lidas}</span>}
+                </button>
+              ))}
+            </>
+
+          ) : adicionando ? (
+
+            <div className="conv-busca">
+              <div className="conv-busca-topo">
+                <input
+                  autoFocus
+                  aria-label="Buscar pessoa pelo nome"
+                  placeholder="Buscar pelo nome"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => { setAdicionando(false); setBusca('') }}
+                >Concluir</button>
+              </div>
+
+              {avisoContatos && <div className="aviso erro">{avisoContatos}</div>}
+              {pessoas === null && <p className="conv-vazio">Carregando…</p>}
+              {pessoas?.length === 0 && <p className="conv-vazio">Ninguém com esse nome.</p>}
+
+              {pessoas?.map((p) => (
+                <div className="contato-linha" key={p.id}>
+                  <Retrato de={p} tamanho="p" />
+                  <span className="conv-nome">{chamar(p)}</span>
+                  {naAgenda.has(p.id) ? (
+                    <span className="contato-tag"><Icone nome="certo" />Na agenda</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn contato-add"
+                      aria-label={`Adicionar ${chamar(p)}`}
+                      disabled={mexendo === p.id}
+                      onClick={() => adicionar(p)}
+                    >Adicionar</button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+          ) : (
+
+            <>
+              <BotaoLuz
+                className="conv-nova"
+                onClick={() => { setAdicionando(true); setPessoas(null); setAvisoContatos('') }}
+              >
+                Adicionar contato
+              </BotaoLuz>
+
+              {avisoContatos && <div className="aviso erro">{avisoContatos}</div>}
+              {erroContatos && <div className="aviso erro">Não foi possível carregar seus contatos.</div>}
+              {contatos === null && !erroContatos && <p className="conv-vazio">Carregando…</p>}
+
+              {contatos && contatos.suporte.length > 0 && (
+                <>
+                  <h3 className="conv-rotulo">Suporte</h3>
+                  {contatos.suporte.map((p) => (
+                    <button
+                      type="button"
+                      className="conv-item"
+                      key={p.id}
+                      onClick={() => abrirCom(p.id)}
+                    >
+                      <Retrato de={p} tamanho="p" />
+                      <span className="conv-nome">{chamar(p)}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+
+              {contatos && (
+                <>
+                  <h3 className="conv-rotulo">Seus contatos</h3>
+                  {contatos.meus.length === 0 ? (
+                    <Vazio compacto icone="contato" titulo="Você não adicionou nenhum contato">
+                      Os colegas que você adicionar ficam aqui, a um clique de uma conversa.
+                    </Vazio>
+                  ) : (
+                    contatos.meus.map((p) => (
+                      <div className="contato" key={p.id}>
+                        <button
+                          type="button"
+                          className="conv-item"
+                          onClick={() => abrirCom(p.id)}
+                        >
+                          <Retrato de={p} tamanho="p" />
+                          <span className="conv-nome">{chamar(p)}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="contato-tirar"
+                          title="Remover dos contatos"
+                          aria-label={`Remover ${chamar(p)} dos contatos`}
+                          disabled={mexendo === p.id}
+                          onClick={() => remover(p)}
+                        ><Icone nome="fechar" /></button>
+                      </div>
+                    ))
+                  )}
+                </>
+              )}
+            </>
+          )}
         </aside>
 
         {/* ── coluna da direita ────────────────────────────────── */}
         <div className="conv-aberta">
           {!aberta ? (
-            <p className="conv-vazio centro">Escolha uma conversa à esquerda.</p>
+            <div className="conv-centro">
+              <Vazio icone="conversas" titulo="Nenhuma conversa aberta">
+                Escolha uma conversa ou um contato à esquerda.
+              </Vazio>
+            </div>
           ) : (
             <>
               <header className="conv-cabeca">
@@ -270,6 +447,7 @@ export default function Conversas({
               >
                 <input
                   placeholder="Escreva aqui"
+                  aria-label="Mensagem"
                   value={texto}
                   maxLength={4000}
                   onChange={(e) => setTexto(e.target.value)}

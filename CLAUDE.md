@@ -297,6 +297,15 @@ para todos. Decisões que não se leem no código:
 - **Barra fixa e gaveta têm a MESMA largura (320px)**, porque
   `--trilho-w` é `var(--sidebar-w)`. O ☰ abre por cima da barra fixa e,
   iguais, a gaveta a cobre exatamente. Eram 264 e 288
+- **Barra fixa e topbar são UMA moldura de vidro** (`--vidro` + `blur(5px)`,
+  o vidro do cartão do login). Ela nasceu sólida (`--panel`) e destoava
+  do topbar — erro meu, corrigido no mesmo dia. **A gaveta continua
+  sólida de propósito:** ela abre por cima da barra fixa, e com vidro o
+  texto da barra vazaria através dela
+- **O `.btn-luz` mora no `base.css`**, não no `App.css`: o login usa o
+  mesmo efeito desde 03/12. Quem escreve `--mx`/`--my` é o `BotaoLuz.tsx`
+  no hub e o `entrar.js` no login; o CSS é um só. Antes disso o login
+  nunca teve a luz — o componente e o CSS eram só do React
 
 Medido em 03/12/2026, com contas de teste (apagadas): a 1440×900 a
 barra tem 320px e o palco começa no 320; gaveta aberta termina no mesmo

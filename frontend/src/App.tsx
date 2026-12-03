@@ -1,8 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import {
+  useEffect, useMemo, useRef, useState,
+  type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+} from 'react'
 import Trama from './Trama'
 import BotaoLuz from './BotaoLuz'
 import Calendario from './Calendario'
 import Conversas from './Conversas'
+import Icone from './Icone'
+import Vazio from './Vazio'
 import { useChat } from './useChat'
 import { useDigitacao } from './useDigitacao'
 import { lerRecentes, registrarRecente } from './recentes'
@@ -29,6 +34,10 @@ type Automacao = {
   descricao: string
   url: string | null
   palavras_chave: string | null
+  /* 'servico' é o que não pertence a um setor (o Questor HUB): sai das
+     listas por setor e vai para "Outros serviços". Vem do banco, então
+     o próximo serviço entra com um UPDATE, sem build.                  */
+  tipo: 'automacao' | 'servico'
   favorita: boolean
   favorita_em: string | null
 }
@@ -54,7 +63,19 @@ type ChamadoFila = Chamado & {
   atendido_por: string | null
 }
 
-type Vista = 'inicio' | 'entrada' | 'triagem' | 'config' | 'perfil' | 'conversas'
+type Vista = 'inicio' | 'entrada' | 'triagem' | 'config' | 'perfil' | 'conversas' | 'servico'
+
+/* Onde fica o instalador de cada serviço que roda NO COMPUTADOR de quem
+   usa. Não é um download de propósito: o instalador grava a pasta de
+   onde rodou no origem.txt, e é dali que o "Atualizar agora" busca a
+   versão nova. Rodado de uma cópia baixada, a atualização morreria em
+   silêncio. Por isso a tela ensina o caminho em vez de entregar um zip.
+
+   Mora aqui, e não no banco, porque hoje é UM serviço com instalador.
+   Se aparecer o segundo, vira coluna.                                  */
+const INSTALADORES: Record<string, string> = {
+  'questor-hub': 'Z:\\QUESTOR HUB\\instalador',
+}
 
 /* As Configurações são UMA vista com cinco cômodos. A seção é estado
    próprio: trocar de cômodo não recarrega nada nem mexe na vista.      */
@@ -113,23 +134,6 @@ const normalizar = (s: string) =>
 const ehChamado = (v: string) =>
   v.trim().startsWith('@')
 
-/* Ícones: um traço só, 24x24, herdando a cor do texto. Ficam num mapa
-   porque desenho é dado, não marcação — e assim a sidebar não vira um
-   paredão de <svg> no meio do JSX. */
-const TRACOS: Record<string, string[]> = {
-  grupo: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M2 21v-1a6 6 0 0 1 6-6h2', 'M17 14v6', 'M14 17h6'],
-  chamados: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
-  entrada: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'],
-  automacoes: ['M13 2 3 14h9l-1 8 10-12h-9l1-8z'],
-  conversas: ['M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5a8.4 8.4 0 0 1 8.5-8.4h.5a8.4 8.4 0 0 1 8 8.4z'],
-
-  perfil: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
-  conta: ['M12 3 4 6v5c0 4.5 3.2 8.6 8 10 4.8-1.4 8-5.5 8-10V6l-8-3z', 'M9.5 12l1.8 1.8 3.5-3.6'],
-  aparencia: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', 'M12 3v18a9 9 0 0 0 0-18'],
-  favoritos: ['M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3z'],
-  ajuda: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', 'M9.6 9.4a2.5 2.5 0 0 1 4.8.8c0 1.7-2.4 2.3-2.4 3.8', 'M12 17h.01'],
-}
-
 /* O endereço da foto não muda quando a foto muda: /api/usuarios/7/foto
    continua /api/usuarios/7/foto, e o navegador serviria a antiga para
    sempre. O ?v= carimba a hora da última troca — endereço novo, imagem
@@ -166,15 +170,6 @@ function Estrela({ ligada, aoClicar }: { ligada: boolean; aoClicar: () => void }
   )
 }
 
-function Icone({ nome }: { nome: keyof typeof TRACOS }) {
-  return (
-    <svg className="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {TRACOS[nome].map((d) => <path d={d} key={d} />)}
-    </svg>
-  )
-}
-
 const quando = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -203,6 +198,8 @@ function App() {
   const [recentes, setRecentes] = useState<string[]>([])
   const [vista, setVista] = useState<Vista>('inicio')
   const [secao, setSecao] = useState<Secao>('perfil')
+  const [servicoSlug, setServicoSlug] = useState<string | null>(null)
+  const [copia, setCopia] = useState<'' | 'copiado' | 'manual'>('')
 
   /* O chat vive aqui, e nao dentro da vista: a conexao precisa ficar
      aberta em QUALQUER tela, senao o contador de nao lidas so subiria
@@ -244,9 +241,69 @@ function App() {
     setRecentes(registrarRecente(usuario.id, slug))
   }
 
+  /* Serviço não abre direto: abre a página dele DENTRO do hub, com o
+     "Abrir" e o caminho do instalador. Quem ainda não instalou cairia
+     numa página de erro do navegador sem saber por quê.               */
+  const abrirServico = (slug: string) => {
+    registrar(slug)
+    setServicoSlug(slug)
+    setCopia('')
+    setVista('servico')
+    setMenuAberto(false)
+  }
+
   const abrir = (item: (typeof TODAS)[number]) => {
+    if (item.tipo === 'servico') { abrirServico(item.slug); return }
     registrar(item.slug)
     if (item.url) window.open(item.url, '_blank', 'noopener,noreferrer')
+  }
+
+  /* Os atributos de um link de automação, num lugar só. São cinco os
+     lugares que listam automação (gaveta, barra fixa, busca, recentes e
+     cards do Perfil), e cada um repetia href/target/rel. Com o serviço
+     eles teriam que repetir também o desvio — e o que se repete em
+     cinco lugares diverge no sexto.                                    */
+  const linkDe = (a: Automacao) =>
+    a.tipo === 'servico'
+      ? {
+          href: '#',
+          onClick: (e: ReactMouseEvent) => { e.preventDefault(); abrirServico(a.slug) },
+        }
+      : {
+          href: a.url ?? '#',
+          target: a.url ? '_blank' : undefined,
+          rel: 'noopener noreferrer',
+          onClick: () => registrar(a.slug),
+        }
+
+  /* A busca do cabeçalho não é um segundo campo: é um atalho para a
+     caixa do Início, que já sabe buscar E abrir chamado. Dois campos
+     que buscam a mesma coisa divergiriam na primeira mudança.         */
+  const irParaBusca = () => {
+    setVista('inicio')
+    requestAnimationFrame(() => caixaRef.current?.focus())
+  }
+
+  /* Três tentativas, da melhor para a pior:
+       1. navigator.clipboard — só existe em "contexto seguro" (HTTPS e
+          localhost). Em http://DESKTOP-JFN7ELS ele é undefined, e a
+          chamada estoura dentro do try. Mesmo existindo, pode RECUSAR
+          (medido em 03/12: "Write permission denied" no painel de teste).
+       2. selecionar o texto e pedir 'copy' — o jeito antigo, que ainda
+          funciona quando vem de um clique de verdade.
+       3. deixar o texto selecionado e pedir o Ctrl+C.
+     Antes a 1 que recusava pulava direto para a 3.                    */
+  const copiarCaminho = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopia('copiado')
+      return
+    } catch { /* segue para o jeito antigo */ }
+
+    const campo = caminhoRef.current
+    campo?.focus()
+    campo?.select()
+    setCopia(document.execCommand('copy') ? 'copiado' : 'manual')
   }
 
   const abrirChamado = async () => {
@@ -321,6 +378,7 @@ function App() {
   const botaoAvatar = useRef<HTMLButtonElement>(null)
   const caixaRef = useRef<HTMLTextAreaElement>(null)
   const arquivoRef = useRef<HTMLInputElement>(null)
+  const caminhoRef = useRef<HTMLInputElement>(null)
 
   const TODAS = useMemo(
     () =>
@@ -354,6 +412,19 @@ function App() {
                .sort((x, y) => (y.favorita_em ?? '').localeCompare(x.favorita_em ?? '')),
     [TODAS],
   )
+
+  /* O catálogo vem por setor, com o serviço dentro do setor dono (o
+     Questor é do TI). Nas listas ele sai do setor e vai para "Outros
+     serviços"; a busca continua enxergando tudo, pelo TODAS.          */
+  const setoresAuto = useMemo(
+    () => setores.map((s) => ({ ...s, automacoes: s.automacoes.filter((a) => a.tipo !== 'servico') })),
+    [setores],
+  )
+  const servicos = useMemo(
+    () => setores.flatMap((s) => s.automacoes.filter((a) => a.tipo === 'servico')),
+    [setores],
+  )
+  const servicoAberto = TODAS.find((a) => a.slug === servicoSlug) ?? null
 
   const nomeSetor = useMemo(
     () => setores.find((s) => s.id === usuario?.setor_id)?.nome ?? null,
@@ -584,6 +655,21 @@ function App() {
     }
   }, [painelAberto])
 
+  /* "/" leva à busca de qualquer tela, como no GitHub. Só quando a pessoa
+     NÃO está digitando: dentro de um campo, "/" é uma barra e mais nada.
+     E não dentro da gaveta ou do card do usuário, que estão por cima.  */
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const alvo = e.target as HTMLElement
+      if (alvo.closest('input, textarea, select, [contenteditable="true"], .side, .userpanel')) return
+      e.preventDefault()               // senão o "/" cai escrito dentro da caixa
+      irParaBusca()
+    }
+    document.addEventListener('keydown', aoTeclar)
+    return () => document.removeEventListener('keydown', aoTeclar)
+  }, [])
+
   useEffect(() => {
     let vivo = true
 
@@ -722,7 +808,7 @@ function App() {
           </button>
           <div className="side-body">
             <div>
-              {setores.map((setor) => (
+              {setoresAuto.map((setor) => (
                 <div className={abertos.has(setor.id) ? 'side-sector open' : 'side-sector'} key={setor.id}>
                   <button
                     className="side-head"
@@ -737,11 +823,8 @@ function App() {
                           <div className="side-item" key={a.slug}>
                             <a
                               className={a.url ? 'side-link on' : 'side-link'}
-                              href={a.url ?? '#'}
-                              target={a.url ? '_blank' : undefined}
-                              rel="noopener noreferrer"
                               title={a.descricao}
-                              onClick={() => registrar(a.slug)}
+                              {...linkDe(a)}
                             >
                               <span className="dot"></span>
                               {a.nome}
@@ -759,6 +842,21 @@ function App() {
             </div>
           </div>
         </div>
+
+        {servicos.length > 0 && (
+          <div className="side-group open">
+            <span className="side-head">
+              <Icone nome="baixar" />
+              Outros serviços
+            </span>
+            {servicos.map((a) => (
+              <a className="side-link side-servico on" key={a.slug} title={a.descricao} {...linkDe(a)}>
+                <span className="dot"></span>
+                {a.nome}
+              </a>
+            ))}
+          </div>
+        )}
       </aside>
 
       <div
@@ -844,13 +942,50 @@ function App() {
                 <span>Recuperação Tributária</span></span>
             </a>
 
-            <div className="topsearch">
+            {/* Parece campo, é botão. O input que morava aqui não tinha
+                value nem onChange: dava para digitar e nada acontecia.  */}
+            <button
+              type="button"
+              className="topsearch"
+              aria-label="Pesquisar automações"
+              aria-keyshortcuts="/"
+              onClick={irParaBusca}
+            >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
                 <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
               </svg>
-              <label className="sr-only" htmlFor="topq">Pesquisar automações</label>
-              <input id="topq" type="search" placeholder="Digite para pesquisar as automações" />
-            </div>
+              <span className="topsearch-txt">Pesquisar automações</span>
+              <kbd aria-hidden="true">/</kbd>
+            </button>
+
+            <span className="topbar-divisor" aria-hidden="true" />
+
+            <nav className="topbar-atalhos" aria-label="Atalhos">
+              <button
+                type="button"
+                className="btn-icon"
+                title="Caixa de entrada"
+                aria-label="Caixa de entrada"
+                aria-current={vista === 'entrada' ? 'page' : undefined}
+                onClick={() => setVista('entrada')}
+              ><Icone nome="entrada" /></button>
+
+              <button
+                type="button"
+                className="btn-icon topbar-chat"
+                title="Conversas"
+                aria-label={chat.naoLidas > 0 ? `Conversas, ${chat.naoLidas} não lidas` : 'Conversas'}
+                aria-current={vista === 'conversas' ? 'page' : undefined}
+                onClick={() => setVista('conversas')}
+              >
+                <Icone nome="conversas" />
+                {chat.naoLidas > 0 && (
+                  <span className="topbar-badge" aria-hidden="true">
+                    {chat.naoLidas > 9 ? '9+' : chat.naoLidas}
+                  </span>
+                )}
+              </button>
+            </nav>
 
             <button
               ref={botaoAvatar}
@@ -870,6 +1005,58 @@ function App() {
                 Tentar de novo
               </button>
             </div>
+          )}
+
+          <div className={vista === 'inicio' ? 'miolo com-trilho' : 'miolo'}>
+          {/* A barra fixa, irmã do palco. Não é a gaveta: não escurece nada,
+              não abre nem fecha, e some em tela estreita — lá quem resolve
+              é o ☰. As duas leem a mesma lista, então não divergem.
+
+              Só existe no Início. Nas outras vistas ela nem é montada (em
+              vez de escondida), então não tem como receber foco do Tab. */}
+          {vista === 'inicio' && (
+          <aside className="trilho" aria-label="Suas automações">
+            <button type="button" className="trilho-eu" onClick={() => setVista('perfil')}>
+              <span className="avatar"><Foto de={usuario} inicial={inicial} /></span>
+              <span className="trilho-eu-txt">
+                <b>{tratamento}</b>
+                <span>{usuario?.nome ?? ''}</span>
+              </span>
+            </button>
+
+            <h2 className="trilho-titulo">Automações</h2>
+            {setoresAuto.filter((s) => s.automacoes.length > 0).map((s) => (
+              <section className="trilho-setor" key={s.id}>
+                <h3>{s.nome}</h3>
+                <ul>
+                  {s.automacoes.map((a) => (
+                    <li key={a.slug}>
+                      <a className={a.url ? 'trilho-link on' : 'trilho-link'} title={a.descricao} {...linkDe(a)}>
+                        <span className="dot"></span>
+                        {a.nome}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+
+            {servicos.length > 0 && (
+              <>
+                <h2 className="trilho-titulo">Outros serviços</h2>
+                <ul>
+                  {servicos.map((a) => (
+                    <li key={a.slug}>
+                      <a className="trilho-link" {...linkDe(a)}>
+                        <Icone nome="baixar" />
+                        {a.nome}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </aside>
           )}
 
           <main className={'stage' + (vista === 'perfil' ? ' com-trama' : '') + (vista === 'config' ? ' no-alto' : '')}>
@@ -925,14 +1112,7 @@ function App() {
                       {favoritas.length > 0 ? (
                         <div className="cards">
                           {favoritas.slice(0, 3).map((a) => (
-                            <a
-                              className="card"
-                              key={a.slug}
-                              href={a.url ?? '#'}
-                              target={a.url ? '_blank' : undefined}
-                              rel="noopener noreferrer"
-                              onClick={() => registrar(a.slug)}
-                            >
+                            <a className="card" key={a.slug} {...linkDe(a)}>
                               <span className="card-topo">
                                 <img className="card-logo" src="/assets/logo-up.png" alt="" />
                                 <b>{a.nome}</b>
@@ -1153,7 +1333,7 @@ function App() {
                         </div>
 
                         <p className="config-vazio">
-                          Adicionar colegas depende do chat, que ainda não existe.
+                          Seus contatos ficam em <b>Conversas</b>, na aba Contatos.
                         </p>
                       </>
                     )}
@@ -1249,7 +1429,11 @@ function App() {
 
                 {erroFila && <div className="aviso erro">Não foi possível carregar a fila.</div>}
                 {!erroFila && fila === null && <p className="recentes-vazio">Carregando…</p>}
-                {fila?.length === 0 && <p className="recentes-vazio">Nenhum chamado na fila.</p>}
+                {fila?.length === 0 && (
+                  <Vazio icone="chamados" titulo="Nenhum chamado na fila">
+                    Os chamados que o time abrir chegam aqui.
+                  </Vazio>
+                )}
 
                 {fila && fila.length > 0 && (
                   <div className="chamados">
@@ -1281,6 +1465,79 @@ function App() {
                   </div>
                 )}
               </section>
+            ) : vista === 'servico' ? (
+              <section className="servico">
+                <div className="entrada-topo">
+                  <h2>{servicoAberto?.nome ?? 'Serviço'}</h2>
+                  <button type="button" className="btn" onClick={() => setVista('inicio')}>Voltar</button>
+                </div>
+
+                {!servicoAberto ? (
+                  <p className="recentes-vazio">Carregando…</p>
+                ) : (
+                  <>
+                    <p className="servico-desc">{servicoAberto.descricao}</p>
+
+                    <div className="servico-blocos">
+                      <div className="servico-bloco">
+                        <h3>Já instalei</h3>
+                        <p>Ele roda no seu computador. O botão abre a tela dele numa aba nova.</p>
+                        {servicoAberto.url && (
+                          <a className="btn btn-solid" href={servicoAberto.url} target="_blank" rel="noopener noreferrer">
+                            <Icone nome="externo" />
+                            Abrir o {servicoAberto.nome}
+                          </a>
+                        )}
+                        <p className="config-nota">
+                          Se a aba abrir com erro de conexão, ele ainda não está instalado
+                          neste computador.
+                        </p>
+                      </div>
+
+                      {INSTALADORES[servicoAberto.slug] && (
+                        <div className="servico-bloco">
+                          <h3>Primeira vez neste computador</h3>
+                          <ol className="servico-passos">
+                            <li>
+                              Copie o endereço da pasta do instalador:
+                              <span className="servico-caminho">
+                                <input
+                                  ref={caminhoRef}
+                                  readOnly
+                                  aria-label="Pasta do instalador"
+                                  value={INSTALADORES[servicoAberto.slug]}
+                                  onFocus={(e) => e.target.select()}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn"
+                                  onClick={() => copiarCaminho(INSTALADORES[servicoAberto.slug])}
+                                >
+                                  <Icone nome={copia === 'copiado' ? 'certo' : 'copiar'} />
+                                  {copia === 'copiado' ? 'Copiado' : 'Copiar'}
+                                </button>
+                              </span>
+                              <span className="servico-copia" role="status">
+                                {copia === 'manual' ? 'O endereço está selecionado: aperte Ctrl+C.' : ''}
+                              </span>
+                            </li>
+                            <li>
+                              Abra o Explorador de Arquivos (<kbd>Windows</kbd> + <kbd>E</kbd>), cole
+                              na barra de endereço e aperte Enter.
+                            </li>
+                            <li>
+                              Dê dois cliques em <b>instalar.bat</b>. Não precisa de
+                              administrador nem de internet.
+                            </li>
+                            <li>Quando o instalador terminar, volte aqui e clique em <b>Abrir</b>.</li>
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </section>
+
             ) : vista === 'conversas' ? (
               <Conversas
                 euId={usuario?.id ?? 0}
@@ -1311,9 +1568,13 @@ function App() {
                 )}
 
                 {chamados?.length === 0 && (
-                  <p className="recentes-vazio">
-                    Você ainda não abriu nenhum chamado. Digite <b>@</b> na caixa de busca para abrir o primeiro.
-                  </p>
+                  <Vazio
+                    icone="entrada"
+                    titulo="Você não tem nenhuma requisição de chamado"
+                    acao={<BotaoLuz type="button" onClick={pedirAjuda}>Abrir um chamado</BotaoLuz>}
+                  >
+                    Quando você abrir um chamado, o andamento dele aparece aqui.
+                  </Vazio>
                 )}
 
                 {chamados && chamados.length > 0 && (
@@ -1376,13 +1637,7 @@ function App() {
                       key={i.slug}
                       onMouseEnter={() => setSel(n)}
                     >
-                      <a
-                        className="res"
-                        href={i.url ?? '#'}
-                        target={i.url ? '_blank' : undefined}
-                        rel="noopener noreferrer"
-                        onClick={() => registrar(i.slug)}
-                      >
+                      <a className="res" {...linkDe(i)}>
                         <span><b>{i.nome}</b><br /><small>{i.descricao}</small></span>
                         <span className="setor">{i.setor}</span>
                       </a>
@@ -1401,12 +1656,9 @@ function App() {
                       itensRecentes.map((a) => (
                         <a
                           className={a.url ? 'chip on' : 'chip'}
-                          href={a.url ?? '#'}
-                          target={a.url ? '_blank' : undefined}
-                          rel="noopener noreferrer"
                           title={a.descricao}
                           key={a.slug}
-                          onClick={() => registrar(a.slug)}
+                          {...linkDe(a)}
                         >
                           <span className="dot"></span>{a.nome}
                         </a>
@@ -1419,9 +1671,11 @@ function App() {
               </div>
             )}
           </main>
+          </div>
         </div>
       </div>
     </>
+
 
   )
 }

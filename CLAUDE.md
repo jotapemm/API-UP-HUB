@@ -297,15 +297,20 @@ para todos. Decisões que não se leem no código:
 - **Barra fixa e gaveta têm a MESMA largura (320px)**, porque
   `--trilho-w` é `var(--sidebar-w)`. O ☰ abre por cima da barra fixa e,
   iguais, a gaveta a cobre exatamente. Eram 264 e 288
-- **Barra fixa e topbar são UMA moldura de vidro** (`--vidro` + `blur(5px)`,
-  o vidro do cartão do login). Ela nasceu sólida (`--panel`) e destoava
-  do topbar — erro meu, corrigido no mesmo dia. **A gaveta continua
-  sólida de propósito:** ela abre por cima da barra fixa, e com vidro o
-  texto da barra vazaria através dela
+- **A barra fixa é sólida (`--panel`), e vidro ali não funciona.** Eu
+  troquei por `--vidro` + `blur(5px)` para igualar ao topbar e chamei de
+  "moldura de vidro" — mas blur só aparece com algo ATRÁS para desfocar.
+  No login é a trama; no Início o fundo é `rgb(0,0,0)` e a trama só
+  existe no Perfil. Blur de preto é preto: na prática a barra só
+  escureceu. Medi o valor do CSS, não o efeito na tela. Desfeito no
+  mesmo dia, decisão do JP (opção A: sólida, e só no Início)
 - **O `.btn-luz` mora no `base.css`**, não no `App.css`: o login usa o
   mesmo efeito desde 03/12. Quem escreve `--mx`/`--my` é o `BotaoLuz.tsx`
   no hub e o `entrar.js` no login; o CSS é um só. Antes disso o login
-  nunca teve a luz — o componente e o CSS eram só do React
+  nunca teve a luz — o componente e o CSS eram só do React. **Efeito
+  colateral:** o hub agora depende de um arquivo de nome fixo para a
+  luz, então quem tiver o `base.css` velho no cache vê o botão só
+  ficando verde (ver o cache nas armadilhas)
 
 Medido em 03/12/2026, com contas de teste (apagadas): a 1440×900 a
 barra tem 320px e o palco começa no 320; gaveta aberta termina no mesmo
@@ -330,6 +335,18 @@ recarregar**; a 375px o cabeçalho cabe em 375 (antes do conserto pedia
    já não existe. Ctrl+Shift+R.
 3. **Cache do `app/index.html`.** O hash protege os bundles, mas o HTML que
    aponta para eles tem nome fixo e também cacheia.
+
+**Por que o 2 e o 3 acontecem — medido em 03/12/2026.** O hub não manda
+`Cache-Control` em resposta nenhuma (conferido com `curl -I`). Sem ele o
+navegador chuta a validade da cópia: **10% da idade do arquivo**, contada
+pelo `Last-Modified`. O `base.css` ficou de 05/10 a 03/12 sem mudar, logo
+quem o baixou ganhou ~6 dias de cópia que o navegador usa **sem perguntar
+ao servidor**. Medido no painel: `tema.js`, `entrar.css` e `app.js` com
+`transferSize` 0. Foi assim que o JP não viu a luz do login, com o
+servidor já entregando o arquivo novo. O conserto é `Cache-Control:
+no-cache` nos arquivos estáticos (guarda, mas pergunta toda vez; 304 se
+não mudou) — e ele não alcança cópia que já está no navegador: essa só
+sai com Ctrl+Shift+R ou vencendo.
 
 
 **O `base.css` é LINKADO, nunca importado.** Ele já foi `import` dentro do

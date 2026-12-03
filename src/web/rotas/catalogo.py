@@ -13,7 +13,7 @@ def listar_automacoes(usuario=Depends(usuario_atual)):
             SELECT s.id   AS setor_id, 
                    s.nome AS setor, a.id, 
                    a.slug, a.nome, a.descricao, 
-                   a.url, a.palavras_chave,
+                   a.url, a.palavras_chave, a.tipo,
                    (f.usuario_id IS NOT NULL) AS favorita,
                    f.criado_em AS favorita_em
                    
@@ -41,6 +41,7 @@ def listar_automacoes(usuario=Depends(usuario_atual)):
                 "descricao": l["descricao"],
                 "url": l["url"],
                 "palavras_chave": l["palavras_chave"],
+                "tipo": l["tipo"],
                 "favorita": l["favorita"],
                 "favorita_em": l["favorita_em"].isoformat() if l["favorita_em"] else None,
             })

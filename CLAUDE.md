@@ -343,10 +343,23 @@ pelo `Last-Modified`. O `base.css` ficou de 05/10 a 03/12 sem mudar, logo
 quem o baixou ganhou ~6 dias de cópia que o navegador usa **sem perguntar
 ao servidor**. Medido no painel: `tema.js`, `entrar.css` e `app.js` com
 `transferSize` 0. Foi assim que o JP não viu a luz do login, com o
-servidor já entregando o arquivo novo. O conserto é `Cache-Control:
-no-cache` nos arquivos estáticos (guarda, mas pergunta toda vez; 304 se
-não mudou) — e ele não alcança cópia que já está no navegador: essa só
-sai com Ctrl+Shift+R ou vencendo.
+servidor já entregando o arquivo novo.
+
+**Consertado no mesmo dia** — a classe `Estatico` no `app.py` (escrita
+pelo JP) herda o `StaticFiles` e põe `Cache-Control: no-cache` em todo
+arquivo servido: o navegador guarda, mas pergunta toda vez se mudou.
+Medido antes e depois do reinício: cabeçalho ausente → `no-cache` nos
+estáticos; `base.css` com a etag → **304 com 0 bytes** de corpo (contra
+19.087); API e 404 intactos; e no navegador os seis arquivos do login
+passaram de 0 bytes (cópia às cegas) para 300 (a pergunta e o 304).
+
+O cabeçalho **não alcança cópia guardada antes dele existir**: o
+navegador nem pergunta, então nem vê o cabeçalho novo. Medido: logo
+depois do reinício, `tema.js`, `entrar.css` e `app.js` ainda vinham com
+0 bytes. Essas cópias saem com Ctrl+Shift+R ou vencendo sozinhas (dias).
+No painel de navegador do Claude o atalho Ctrl+Shift+R **não recarrega**
+(o tipo de navegação continuou `navigate`); lá o equivalente é
+`fetch(url, {cache: 'reload'})` em cada arquivo.
 
 
 **O `base.css` é LINKADO, nunca importado.** Ele já foi `import` dentro do

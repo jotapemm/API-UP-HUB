@@ -14,6 +14,11 @@
      border-radius → os cantos de cada peça                          */
 .app {
   grid-template-columns: minmax(0, 1fr);
+  /* A linha do grid nasce `auto`, e `auto` CRESCE com o conteúdo: o
+     .main passava dos 100vh e a página inteira rolava, levando o
+     cabeçalho junto. minmax(0, 1fr) = "a altura que sobrar, e nunca
+     mais que isso". Medido em 03/12: .main 935px numa tela de 900.  */
+  grid-template-rows: minmax(0, 1fr);
   padding: 0;
   gap: 0;
 }
@@ -74,7 +79,7 @@
    nomes longos de setor ("Recuperação Tributária"). O token vive no
    base.css; aqui ele vale só pro hub, porque o entrar.html não tem gaveta. */
 :root {
-  --sidebar-w: 288px;
+  --sidebar-w: 320px;
 }
 
 /* ── ATALHOS DO TOPO DA GAVETA ─────────────────────────────────────── */
@@ -228,7 +233,7 @@
   pointer-events: auto;
   /* abrir: o "pop" da mola. O 1.56 passa de 1 de propósito — a escala
      ultrapassa o tamanho final e volta. É o exagero que dá vida. */
-  transition: opcity .16s ease, transform .26s cubic-bezier(.34, 1.56, .64, 1);
+  transition: opacity .16s ease, transform .26s cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* pega o clique de fora sem escurecer nada */
@@ -1582,4 +1587,598 @@
   .conv-aberta {
     min-height: 340px;
   }
+}
+
+/* ── MIOLO: a barra fixa + o palco ──────────────────────────────────
+   Embaixo do cabeçalho, como no painel do GitHub. Quem rola é cada
+   coluna por dentro, não a página: a barra fica parada enquanto o palco
+   desce.
+
+   A barra fixa só existe no Início (.com-trilho). Nas outras telas o
+   palco ocupa a largura toda — Perfil, Configurações e Conversas têm
+   colunas próprias e não cabiam bem espremidas ao lado dela.
+
+   Mesma largura da gaveta de propósito: o ☰ abre POR CIMA da barra
+   fixa, e com as duas iguais ele a cobre exatamente, sem sobrar uma
+   fatia aparecendo do lado.                                           */
+:root {
+  --trilho-w: var(--sidebar-w);
+}
+
+.miolo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* mesmo motivo do .app: sem isto a coluna mais alta estica a linha
+     e quem rola é a página, não a coluna                             */
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.miolo.com-trilho {
+  grid-template-columns: var(--trilho-w) minmax(0, 1fr);
+}
+
+/* Mesmo truque da topbar: posicionada e acima do canvas da trama. */
+.trilho {
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 10px 24px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+.trilho ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trilho-eu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trilho-eu:hover {
+  background: var(--panel-2);
+}
+
+.trilho-eu .avatar {
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+}
+
+/* grid, e não bloco: é o que deixa o min-width:0 valer e o nome
+   comprido virar reticências em vez de alargar a coluna            */
+.trilho-eu-txt {
+  display: grid;
+  min-width: 0;
+}
+
+.trilho-eu-txt b,
+.trilho-eu-txt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trilho-eu-txt b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.trilho-eu-txt span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* A linha em cima de cada título É o divisor: ela marca onde uma
+   seção termina, então mora no título e não num <hr> solto.        */
+.trilho-titulo {
+  margin: 14px 0 0;
+  padding: 16px 8px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.trilho-setor h3 {
+  margin: 10px 8px 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.trilho-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: background .12s, color .12s;
+}
+
+.trilho-link:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.trilho-link .dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--r-xl);
+  background: var(--text-3);
+}
+
+.trilho-link.on .dot {
+  background: var(--brand);
+}
+
+.trilho-link .icone {
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+/* Em tela estreita a barra fixa sai e o ☰ resolve sozinho. Os dois
+   leem a mesma lista, então nada some: só muda a porta.            */
+@media (max-width: 1000px) {
+  .miolo.com-trilho {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trilho {
+    display: none;
+  }
+}
+
+/* "Outros serviços" na gaveta: sem setor no meio, então o link fica
+   um degrau mais raso, igual ao .side-flat do base.css              */
+.side-servico {
+  padding-left: 26px;
+}
+
+.side-group>span.side-head {
+  cursor: default;
+}
+
+/* ── CABEÇALHO: busca · divisor · atalhos ───────────────────────────
+   A busca parece campo e é botão (leva à caixa do Início). O <kbd>
+   ensina o atalho sem precisar de texto de ajuda em lugar nenhum.    */
+.topsearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: text;
+  transition: border-color .12s;
+}
+
+.topsearch:hover {
+  border-color: var(--line-hi);
+}
+
+.topsearch-txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topsearch kbd {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line-hi);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+
+.topbar-divisor {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--line-hi);
+}
+
+.topbar-atalhos {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-icon[aria-current="page"] {
+  background: var(--panel-3);
+  border-color: var(--line-hi);
+  color: var(--text);
+}
+
+.topbar-chat {
+  position: relative;
+}
+
+/* O anel da cor do cabeçalho recorta o badge do botão, para ele não
+   parecer colado na borda                                            */
+.topbar-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-xl);
+  background: var(--brand);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+/* Botão de ícone não encolhe: sem isto, quando o cabeçalho aperta, o
+   flex espremia o ☰ até 15px (medido a 375px de tela).               */
+.topbar .btn-icon,
+.topbar>.avatar {
+  flex: none;
+}
+
+/* No celular a busca vira só a lupa. Medido a 375px antes disto: o
+   cabeçalho pedia 418px e empurrava o avatar para fora da tela. O
+   nome do botão continua no aria-label para quem usa leitor de tela. */
+@media (max-width: 600px) {
+  .logo-txt,
+  .topsearch kbd,
+  .topsearch-txt {
+    display: none;
+  }
+
+  .topsearch {
+    flex: none;
+    width: 34px;
+    padding: 0;
+  }
+}
+
+/* ── ESTADO VAZIO ───────────────────────────────────────────────────
+   Cinza de propósito: tela vazia não é erro, então não ganha vermelho
+   nem âmbar. Quem chama atenção é a ação, quando existe.              */
+.vazio {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.vazio.compacto {
+  padding: 20px 6px;
+}
+
+.vazio-icone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+
+.vazio-icone .icone {
+  width: 20px;
+  height: 20px;
+}
+
+.vazio.compacto .vazio-icone {
+  width: 36px;
+  height: 36px;
+}
+
+.vazio.compacto .vazio-icone .icone {
+  width: 16px;
+  height: 16px;
+}
+
+.vazio-titulo {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.vazio.compacto .vazio-titulo {
+  font-size: 13px;
+}
+
+.vazio-texto {
+  margin: 0;
+  max-width: 36ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+  text-wrap: pretty;
+}
+
+.vazio>.btn {
+  margin-top: 10px;
+  padding: 7px 14px;
+  font-size: 12px;
+}
+
+/* ── CONVERSAS: abas e contatos ─────────────────────────────────── */
+.conv-abas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+}
+
+.conv-aba {
+  padding: 7px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.conv-aba+.conv-aba {
+  border-left: 1px solid var(--line);
+}
+
+.conv-aba:hover {
+  color: var(--text);
+}
+
+.conv-aba[aria-pressed="true"] {
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
+
+.conv-rotulo {
+  margin: 10px 2px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+/* contato sem prévia: o nome é filho direto do botão e precisa do
+   mesmo min-width:0 que o .conv-meio dá para a reticência funcionar */
+.conv-item>.conv-nome {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-busca-topo {
+  display: flex;
+  gap: 6px;
+}
+
+.conv-busca-topo .btn {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.contato {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.contato>.conv-item {
+  flex: 1;
+}
+
+/* Some até o mouse chegar, mas continua no Tab e aparece no foco. Em
+   tela de toque não existe "mouse chegar", então lá fica sempre.     */
+.contato-tirar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s, color .12s;
+}
+
+.contato:hover .contato-tirar,
+.contato-tirar:focus-visible {
+  opacity: 1;
+}
+
+.contato-tirar:hover {
+  color: var(--danger);
+}
+
+@media (hover: none) {
+  .contato-tirar {
+    opacity: 1;
+  }
+}
+
+.contato-tirar .icone {
+  width: 14px;
+  height: 14px;
+}
+
+.contato-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+}
+
+.contato-linha .conv-nome {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.contato-add {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.contato-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.contato-tag .icone {
+  width: 12px;
+  height: 12px;
+  color: var(--brand);
+}
+
+.conv-centro {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+/* ── SERVIÇO (Questor HUB) ──────────────────────────────────────────
+   Dois blocos que respondem duas perguntas: "já tenho, como abro?" e
+   "não tenho, como instalo?". O primeiro vem antes porque é o caso de
+   todo dia; instalar acontece uma vez por computador.                */
+.servico {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.servico-desc {
+  max-width: 62ch;
+  margin: 0 0 22px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.servico-blocos {
+  display: grid;
+  gap: var(--gap);
+}
+
+.servico-bloco {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.servico-bloco h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.servico-bloco>p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.servico-bloco>.config-nota {
+  margin: 12px 0 0;
+}
+
+.servico-passos {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.servico-passos li::marker {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.servico-passos kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line-hi);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.servico-caminho {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.servico-caminho input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.servico-caminho .btn {
+  flex: none;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+/* âmbar: "algo não saiu como devia e não foi você" — a cópia falhou */
+.servico-copia {
+  display: block;
+  min-height: 1.4em;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--warn);
 }

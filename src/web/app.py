@@ -50,5 +50,11 @@ app.include_router(uso.router)
 app.include_router(conversas.router)
 app.include_router(contatos.router)
 
+class Estatico(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
 # o mount em "/" tem que ser SEMPRE a ÚLTIMA coisa do arquivo
-app.mount("/", StaticFiles(directory=str(STATIC), html=True), name="static")
+app.mount("/", Estatico(directory=str(STATIC), html=True), name="static")

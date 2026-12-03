@@ -206,6 +206,72 @@ button {
   border-color: transparent;
 }
 
+/* ── BOTÃO COM A LUZ QUE SEGUE O PONTEIRO ───────────────────────────
+   O círculo nasce em (--mx, --my), que o JS escreve na entrada do
+   ponteiro, e cresce até cobrir o botão. É a mesma ideia da trama em
+   escala de gesto: luz surgindo sobre um campo escuro.
+
+   Mora aqui, e não no App.css, porque as DUAS casas usam: quem escreve
+   as variáveis no hub é o BotaoLuz.tsx, e no login é o entrar.js. O CSS
+   é um só, então o efeito não tem como ficar diferente entre as duas.
+
+   O custo é só de compositor — width/height num pseudo-elemento isolado,
+   sem reflow do conteúdo e sem re-render do React.                     */
+.btn-luz {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;      /* prende o z-index negativo do ::before aqui */
+}
+
+.btn-luz::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: var(--mx, 50%);
+  top: var(--my, 50%);
+
+  /* CÍRCULO de verdade. Animar largura e altura juntas dava uma elipse,
+     porque 260% da largura e 260% da altura são medidas diferentes num
+     botão que é mais largo que alto. Com aspect-ratio a altura segue a
+     largura, e só uma propriedade anima.                               */
+  width: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+
+  background: var(--brand);
+  transform: translate(-50%, -50%);
+  transition: width .42s cubic-bezier(.22, .61, .36, 1);
+}
+
+/* Entrando por um canto, o círculo precisa do DOBRO da diagonal para
+   cobrir tudo. Num botão de 78x40 a diagonal é 88, então 240% da largura
+   (187px) sobra — e em botão largo sobra mais ainda.                   */
+.btn-luz:hover::before,
+.btn-luz:focus-visible::before {
+  width: 240%;
+}
+
+.btn-luz:disabled::before {
+  width: 0;
+}
+
+.btn-luz-txt {
+  position: relative;
+}
+
+/* o .btn-solid pintava o fundo inteiro no hover; agora quem pinta é o
+   círculo, e aqui fica só a borda acompanhando */
+.btn-luz:hover:not(:disabled) {
+  background: var(--text);
+  border-color: var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-luz::before {
+    transition: none;
+  }
+}
+
 #btn-menu {
   display: none;
 }

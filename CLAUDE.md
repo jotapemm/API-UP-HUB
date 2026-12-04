@@ -565,12 +565,22 @@ nova. Em ordem de retorno:
   que hoje não tem sessão e por isso não reporta. Tem que ser **o mesmo
   valor nas três**, ele substitui o `session_secret.key` de cada uma, e
   todo mundo desloga de novo.
-- **Três projetos sem repositório** (medido em 09/11/2026): `API PDF`,
-  `API STATUS/API-STATUS` e `API DE NF/UP-CONSULTANF`, mais o
-  `QUESTOR HUB` com zero commits. **Duas são entradas do catálogo.** Não
-  existe para onde commitar uma correção nelas, e o backup não cobre
-  código. É a pendência mais barata de resolver da lista: `git init` +
-  repo no GitHub, como as outras nove já têm.
+- **Dois projetos sem repositório**: `API STATUS/API-STATUS` e
+  `API DE NF/UP-CONSULTANF`, mais o `QUESTOR HUB` com zero commits (era
+  três em 09/11/2026; a `API PDF` saiu da lista — ver abaixo). **A STATUS
+  é entrada do catálogo.** Não existe para onde commitar uma correção
+  nela, e o backup não cobre código. É a pendência mais barata de
+  resolver da lista: `git init` + repo no GitHub, como as outras já têm.
+
+  **A `API PDF` foi para a Vercel em 04/12/2026** — repositório
+  `github.com/jotapemm/API-PDF`, com `vercel.json`. A entrada `pdf` do
+  catálogo (id 10) trocou `http://DESKTOP-JFN7ELS:8800` por
+  `https://api-pdf-ten.vercel.app/`. Medido antes: a 8800 dava **000**
+  (a local estava caída de novo) e a Vercel **200**, com o mesmo
+  `<title>Imobilizado — UP PDF</title>` do `index.html` local. Depois:
+  `/api/automacoes` devolve o link novo, e barra fixa e gaveta abrem a
+  Vercel em aba nova. Com isso a PDF **deixa de depender desta máquina**
+  — sai da lista de automações que caem (abaixo).
 - **Tela de suporte** — uso por setor / por automação. O JP pediu
   explicitamente ("qual setor está menos capacitado"), e não existe. A
   tabela `uso` já tem o índice `(automacao_id, dia)` para essa pergunta.
@@ -590,6 +600,7 @@ nova. Em ordem de retorno:
   | 09/11/2026 | fiscal, icms, status, **sheets** |
   | 18/11/2026 | fiscal, icms, status, sheets, **pdf** — e **o próprio hub** |
   | 03/12/2026 | fiscal, icms, status, pdf (o hub **voltou sozinho** no boot de 24/11) |
+  | 04/12/2026 | a `pdf` saiu do problema: foi para a Vercel |
 
   Treze dias depois de eu subir as três em 27/10, as três estavam caídas
   de novo. Nove dias depois de subir as cinco em 09/11, as cinco estavam
